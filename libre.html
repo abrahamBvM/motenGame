@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Moten: Nivel 1 - Pausa y Optimizaciones</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght=700&family=Marcellus&display=swap" rel="stylesheet">
+    
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+        body, html { width: 100%; height: 100%; overflow: hidden; background-color: #0b110e; font-family: 'Marcellus', serif; }
+        #game-canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+
+        /* PANTALLA DE CARGA */
+        #loading-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #070a0e 0%, #121c17 100%);
+            z-index: 100; display: flex; flex-direction: column; justify-content: center; align-items: center;
+            transition: opacity 0.8s ease-in-out;
+        }
+        #loading-screen h1 { font-family: 'Cinzel', serif; font-size: 3.5rem; color: #ffdb58; letter-spacing: 6px; text-shadow: 0 0 20px rgba(255,219,88,0.3); margin-bottom: 10px; }
+        #loading-screen p { color: #a3b899; font-size: 1.1rem; letter-spacing: 2px; margin-bottom: 30px; }
+        .spinner { width: 50px; height: 50px; border: 3px solid rgba(110, 231, 183, 0.2); border-top-color: #6ee7b7; border-radius: 50%; animation: spin 1s linear infinite; }
+        
+        .btn-start {
+            display: none; background: #111; border: 2px solid #a67c00; color: #ffdb58; 
+            padding: 12px 30px; font-family: 'Cinzel', serif; font-size: 1.1rem; cursor: pointer;
+            box-shadow: 0 0 15px rgba(166,124,0,0.4); transition: all 0.3s;
+        }
+        .btn-start:hover { background: #ffdb58; color: #000; transform: scale(1.05); }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* MENÚ DE PAUSA */
+        #pause-menu {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85); z-index: 200; display: none; 
+            flex-direction: column; justify-content: center; align-items: center;
+            backdrop-filter: blur(4px);
+        }
+        .pause-content {
+            background: linear-gradient(135deg, #111 0%, #0a0a0a 100%);
+            border: 2px solid #a67c00; padding: 40px; border-radius: 8px;
+            text-align: center; width: 450px; box-shadow: 0 0 20px rgba(166,124,0,0.3);
+        }
+        .pause-title { color: #ffdb58; font-family: 'Cinzel', serif; margin-bottom: 30px; font-size: 2.5rem; letter-spacing: 4px; }
+        .pause-btn {
+            display: block; width: 100%; background: #222; border: 1px solid #444; color: #ccc;
+            padding: 12px; margin: 10px 0; font-family: 'Cinzel', serif; font-size: 1.1rem; cursor: pointer; transition: all 0.3s;
+        }
+        .pause-btn:hover { background: #a67c00; color: #000; border-color: #ffdb58; transform: scale(1.05); }
+        .submenu-title { color: #ffdb58; font-family: 'Cinzel', serif; margin-bottom: 20px; font-size: 1.8rem; }
+        .submenu-section { display: none; }
+        .controls-info { color: #ccc; text-align: left; margin-bottom: 20px; line-height: 2; font-size: 1.1rem;}
+        .controls-info span.k { background: #333; padding: 4px 8px; border-radius: 4px; color: #ffdb58; border: 1px solid #666; font-family: monospace; }
+        .volume-slider { width: 100%; margin: 30px 0; cursor: pointer; accent-color: #a67c00; }
+
+        /* HUD JUEGO */
+        .hud-overlay {
+            position: absolute; top: 100px; left: 20px; z-index: 10;
+            background: rgba(15, 25, 20, 0.75); border: 1px solid #2d5a3b;
+            padding: 15px 20px; border-radius: 4px; color: #e0f0e5;
+            box-shadow: 0 0 15px rgba(0,0,0,0.3); pointer-events: none; max-width: 300px;
+        }
+        .hud-overlay h2 { font-family: 'Cinzel', serif; font-size: 1rem; color: #6ee7b7; margin-bottom: 8px; border-bottom: 1px solid #2d5a3b; padding-bottom: 4px; }
+        .controls-list { margin-top: 10px; font-size: 0.75rem; background: rgba(0,0,0,0.3); padding: 8px; border-radius: 4px; }
+        .controls-list div { margin: 5px 0; display: flex; justify-content: space-between; }
+        .key { background: #222; border: 1px solid #555; padding: 1px 6px; border-radius: 3px; font-family: monospace; color: #fff; }
+
+        .health-container {
+            position: absolute; z-index: 20; background: rgba(0, 0, 0, 0.8);
+            border: 2px solid #a67c00; box-shadow: 0 0 10px rgba(0,0,0,0.8), inset 0 0 5px rgba(0,0,0,0.8);
+            padding: 3px; border-radius: 2px;
+        }
+        .health-text {
+            color: #ffdb58; font-family: 'Cinzel', serif; font-size: 14px; text-transform: uppercase;
+            letter-spacing: 2px; margin-bottom: 4px; text-shadow: 2px 2px 4px #000; font-weight: bold;
+        }
+        .health-bar-bg { width: 100%; height: 12px; background: #330000; border: 1px solid #111; overflow: hidden; }
+        .health-bar-fill { height: 100%; background: linear-gradient(90deg, #8b0000, #ff0000); width: 100%; transition: width 0.15s ease-out; }
+
+        #player-ui { top: 20px; left: 20px; width: 300px; }
+        #boss-ui {
+            bottom: 40px; left: 50%; transform: translateX(-50%);
+            width: 800px; max-width: 90vw; display: none; opacity: 0; transition: opacity 1s;
+        }
+        #boss-ui .health-text { text-align: center; font-size: 18px; }
+        #boss-ui .health-bar-bg { height: 16px; }
+        #fps-counter { position: absolute; top: 20px; right: 20px; color: #00ff00; font-family: monospace; font-size: 1rem; z-index: 10; background: rgba(0,0,0,0.5); padding: 5px 10px; border-radius: 5px; pointer-events: none; }
+    </style>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/fflate.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FBXLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+</head>
+<body>
+
+    <div id="loading-screen">
+        <h1>MOTEN</h1>
+        <p id="loading-text">Invocando el Bosque Ancestral...</p>
+        <div id="loading-spinner" class="spinner"></div>
+        <button id="start-button" class="btn-start" onclick="startLevel()">ENTRAR AL NIVEL</button>
+    </div>
+
+    <div id="pause-menu">
+        <div class="pause-content">
+            <h1 class="pause-title">PAUSA</h1>
+            
+            <div id="pause-main" class="submenu-section" style="display:block;">
+                <button class="pause-btn" onclick="togglePause()">Continuar</button>
+                <button class="pause-btn" onclick="showPauseSection('pause-controls')">Controles</button>
+                <button class="pause-btn" onclick="showPauseSection('pause-music')">Música</button>
+                <button class="pause-btn" onclick="window.location.href='moten.html'">Salir al Menú</button>
+            </div>
+
+            <div id="pause-controls" class="submenu-section">
+                <h2 class="submenu-title">Controles</h2>
+                <div class="controls-info">
+                    Moverse: <span class="k">W</span> <span class="k">A</span> <span class="k">S</span> <span class="k">D</span><br>
+                    Correr: Mantener <span class="k">Shift</span><br>
+                    Saltar: <span class="k">Espacio</span><br>
+                    Ataque Ligero: <span class="k">F</span><br>
+                    Ataque Pesado: <span class="k">G</span><br>
+                    Pausar: <span class="k">ESC</span>
+                </div>
+                <button class="pause-btn" onclick="showPauseSection('pause-main')">Volver</button>
+            </div>
+
+            <div id="pause-music" class="submenu-section">
+                <h2 class="submenu-title">Volumen de Música</h2>
+                <input type="range" class="volume-slider" min="0" max="1" step="0.05" value="0.4" oninput="updateMusicVolume(this.value)">
+                <button class="pause-btn" onclick="showPauseSection('pause-main')">Volver</button>
+            </div>
+        </div>
+    </div>
+
+    <canvas id="game-canvas"></canvas>
+
+    <div id="player-ui" class="health-container">
+        <div class="health-text">Moten</div>
+        <div class="health-bar-bg"><div id="player-hp-fill" class="health-bar-fill"></div></div>
+    </div>
+
+    <div id="boss-ui" class="health-container">
+        <div class="health-text">Guardián del Bosque Antiguo</div>
+        <div class="health-bar-bg"><div id="boss-hp-fill" class="health-bar-fill"></div></div>
+    </div>
+
+    <div class="hud-overlay" id="hud-controls-tip">
+        <h2>Controles</h2>
+        <div class="controls-list">
+            <div><span>Moverse:</span> <span><span class="key">WASD</span></span></div>
+            <div><span>Correr:</span> <span><span class="key">Shift</span></span></div>
+            <div><span>Ataques:</span> <span><span class="key">F</span> / <span class="key">G</span></span></div>
+            <div><span>Pausar:</span> <span><span class="key">ESC</span></span></div>
+        </div>
+    </div>
+
+    <div id="fps-counter">FPS: 0</div>
+
+    <script>
+        let scene, camera, renderer, clock;
+        let terrain, sunLight, aguaTex;
+        
+        // REPRODUCTORES DE AUDIO
+        let bgMusic = new Audio('motenLevel1.mp3'); bgMusic.loop = true; bgMusic.volume = 0.4;
+        let bossMusic = new Audio('boss1moten.mp3'); bossMusic.loop = true; bossMusic.volume = 0.55;
+        
+        let inicioMoten = new Audio('inicioMoten.mp3'); inicioMoten.volume = 0.7;
+        let motenPararse = new Audio('motenPararse.mp3'); motenPararse.volume = 0.65;
+        let boss1pregunta = new Audio('boss1pregunta.mp3'); boss1pregunta.volume = 0.8;
+        let boss1au2 = new Audio('boss1au2.mp3'); boss1au2.volume = 0.7;
+
+        let audioStarted = false; let hasPlayedPararse = false; 
+        
+        // ESTADO DE JUEGO (PAUSA)
+        let isPaused = false;
+
+        // SISTEMA DE VIDA
+        let playerMaxHP = 100; let playerHP = 100;
+        let bossMaxHP = 2500; let bossHP = 2500;
+        let playerHasHit = false; let bossIsActive = false;
+
+        let cameraShakeDuration = 0; let cameraShakeIntensity = 0;
+
+        let playerGroup, playerMesh, mixer;
+        let currentState = 'praying'; let actions = {};             
+        
+        // BOSS
+        let bossMixer; let bossModel = null; let bossActions = {}; 
+        let bossCurrentState = 'espera'; let bossAttackCooldown = 0;
+        let troncoTemplate = null; let activeSpikes = []; 
+
+        const forestElements = [];
+        let cullingCounter = 0; 
+        
+        const walkSpeed = 6.0; const runSpeed = 12.0; let currentSpeed = 0;
+        const bossSpeed = 6.5; 
+        
+        let velocityY = 0; const gravity = -35.0; const jumpForce = 14.0; let isGrounded = true;
+        const keysPressed = {}; const cameraOffset = new THREE.Vector3(0, 12, 22);
+
+        const mapWidth = 280, mapLength = 800; 
+        const limitX = 135, limitZStart = 40, limitZEnd = -730;
+
+        function getTerrainHeight(x, z) {
+            let base = Math.sin(x * 0.04) * 2 + Math.cos(z * 0.03) * 2.5 + Math.sin((x+z) * 0.015) * 3;
+            if (x > -45 && x < -15) {
+                let center = -30; let distance = Math.abs(x - center); let t = distance / 15; 
+                let profileY = Math.cos(z * 0.03) * 2.5 + Math.sin(z * 0.015) * 3;
+                let bedY = -6.5 + profileY; 
+                return THREE.MathUtils.lerp(bedY, base, t);
+            }
+            return base;
+        }
+
+        let frameCount = 0; let lastTime = performance.now();
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0b110e); 
+            scene.fog = new THREE.FogExp2(0x0b110e, 0.035); 
+
+            clock = new THREE.Clock();
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 70);
+            
+            renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('game-canvas'), antialias: false, powerPreference: "high-performance", alpha: false });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(0.7); 
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.shadowMap.enabled = false; 
+
+            scene.add(new THREE.AmbientLight(0xa0b4b6, 1.4)); 
+            
+            sunLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            sunLight.position.set(40, 80, 20);
+            sunLight.castShadow = false;
+            scene.add(sunLight);
+
+            createTerrain();
+            createRiver(); 
+            loadAllAssets(); 
+            setupPlayer();
+
+            window.addEventListener('keydown', handleKeyDown);
+            window.addEventListener('keyup', (e) => { keysPressed[e.key.toLowerCase()] = false; });
+
+            animate();
+        }
+
+        function createTerrain() {
+            const geometry = new THREE.PlaneGeometry(mapWidth, mapLength, 24, 48); 
+            geometry.rotateX(-Math.PI / 2); geometry.translate(0, 0, -(mapLength / 2) + 50); 
+            const pos = geometry.attributes.position;
+            for (let i = 0; i < pos.count; i++) pos.setY(i, getTerrainHeight(pos.getX(i), pos.getZ(i))); 
+            geometry.computeVertexNormals();
+
+            const texLoader = new THREE.TextureLoader();
+            const grassTex = texLoader.load('pasto.png');
+            grassTex.wrapS = THREE.RepeatWrapping; grassTex.wrapT = THREE.RepeatWrapping;
+            grassTex.repeat.set(60, 150); 
+
+            terrain = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ map: grassTex, color: 0x99bda6, flatShading: true }));
+            terrain.matrixAutoUpdate = false; terrain.updateMatrix();
+            scene.add(terrain);
+        }
+
+        function createRiver() {
+            const geometry = new THREE.PlaneGeometry(30, mapLength, 1, 48);
+            geometry.rotateX(-Math.PI / 2);
+            geometry.translate(-30, 0, -(mapLength / 2) + 50); 
+            
+            const pos = geometry.attributes.position;
+            for (let i = 0; i < pos.count; i++) {
+                let z = pos.getZ(i);
+                let profileY = Math.cos(z * 0.03) * 2.5 + Math.sin(z * 0.015) * 3;
+                pos.setY(i, -6.5 + profileY + 2.3); 
+            }
+            geometry.computeVertexNormals();
+
+            const texLoader = new THREE.TextureLoader();
+            aguaTex = texLoader.load('agua.png');
+            aguaTex.wrapS = THREE.RepeatWrapping; aguaTex.wrapT = THREE.RepeatWrapping;
+            aguaTex.repeat.set(2, 24); 
+
+            const waterMat = new THREE.MeshLambertMaterial({ map: aguaTex, color: 0x4fa3e3, transparent: true, opacity: 0.65 });
+            const riverMesh = new THREE.Mesh(geometry, waterMat);
+            riverMesh.matrixAutoUpdate = false; riverMesh.updateMatrix();
+            scene.add(riverMesh);
+        }
+
+        function loadAllAssets() {
+            const fbxLoader = new THREE.FBXLoader();
+            const gltfLoader = new THREE.GLTFLoader();
+            const assetPromises = [];
+            const corePromises = [];
+
+            corePromises.push(new Promise((resolveCore) => {
+                fbxLoader.load('boss1Espera.fbx', (fbx) => {
+                    fbx.scale.setScalar(0.035); 
+                    fbx.position.set(0, getTerrainHeight(0, -150), -150);
+                    
+                    bossMixer = new THREE.AnimationMixer(fbx);
+                    bossActions['espera'] = bossMixer.clipAction(fbx.animations[0]);
+                    bossActions['espera'].play();
+                    bossModel = fbx; scene.add(fbx);
+
+                    const anims = [
+                        { name: 'seguir', file: 'seguir.fbx' }, { name: 'golpe', file: 'boss1Golpe.fbx' },
+                        { name: 'salto', file: 'boss1SaltoAtaque.fbx' }, { name: 'muere', file: 'boss1muere.fbx' } 
+                    ];
+                    let loadedAnimsCount = 0;
+                    anims.forEach(anim => {
+                        fbxLoader.load(anim.file, (aFbx) => {
+                            if(aFbx.animations.length > 0) {
+                                bossActions[anim.name] = bossMixer.clipAction(aFbx.animations[0]);
+                                if(anim.name === 'golpe' || anim.name === 'salto' || anim.name === 'muere') {
+                                    bossActions[anim.name].setLoop(THREE.LoopOnce, 1);
+                                    bossActions[anim.name].clampWhenFinished = true;
+                                }
+                            }
+                            loadedAnimsCount++; if(loadedAnimsCount === anims.length) resolveCore();
+                        });
+                    });
+
+                    bossMixer.addEventListener('finished', (e) => {
+                        if (bossCurrentState === 'golpe' || bossCurrentState === 'salto') {
+                            setBossState('espera'); bossAttackCooldown = 1.4; 
+                        } else if (bossCurrentState === 'muere') {
+                            let fadeOut = setInterval(() => {
+                                if(bossModel.scale.x > 0.001) bossModel.scale.subScalar(0.0015);
+                                else { clearInterval(fadeOut); scene.remove(bossModel); }
+                            }, 30);
+                        }
+                    });
+                });
+            }));
+
+            assetPromises.push(new Promise((resolve) => {
+                gltfLoader.load('tronco.glb', (gltf) => {
+                    const tronco = gltf.scene; tronco.name = "tronco"; tronco.scale.setScalar(3.0); 
+                    cleanMaterials(tronco); troncoTemplate = tronco.clone(); resolve(tronco);
+                });
+            }));
+
+            assetPromises.push(new Promise((resolve) => {
+                gltfLoader.load('araucaria.glb', (gltf) => {
+                    const araucaria = gltf.scene; araucaria.name = "araucaria"; araucaria.scale.setScalar(12.0); 
+                    cleanMaterials(araucaria); resolve(araucaria);
+                });
+            }));
+
+            assetPromises.push(new Promise((resolve) => {
+                gltfLoader.load('roca.glb', (gltf) => {
+                    const roca = gltf.scene; roca.name = "roca"; roca.scale.setScalar(4.0);
+                    cleanMaterials(roca); resolve(roca);
+                });
+            }));
+
+            const treeFiles = [
+                { path: 'arbol/Meshy_AI_Low_poly_PS2_style_ar_0606213538_texture_fbx/Meshy_AI_Low_poly_PS2_style_ar_0606213538_texture.fbx', scale: 0.06 },
+                { path: 'Meshy_AI_Low_poly_PS2_style_ar_0606215533_texture_fbx/Meshy_AI_Low_poly_PS2_style_ar_0606215533_texture_fbx/Meshy_AI_Low_poly_PS2_style_ar_0606215533_texture.fbx', scale: 0.06 }
+            ];
+            treeFiles.forEach(file => {
+                assetPromises.push(new Promise((resolve) => {
+                    fbxLoader.load(file.path, (treeFBX) => {
+                        cleanMaterials(treeFBX); treeFBX.scale.setScalar(file.scale); resolve(treeFBX);
+                    });
+                }));
+            });
+
+            Promise.all([...corePromises, ...assetPromises]).then((results) => {
+                const validModels = results.filter(r => r !== undefined);
+                spawnEnvironmentElements(results.filter(r => r && r.name !== "tronco")); 
+                document.getElementById('loading-text').innerText = "¡Nivel listo para la batalla!";
+                document.getElementById('loading-spinner').style.display = 'none';
+                document.getElementById('start-button').style.display = 'block';
+            });
+        }
+
+        function startLevel() {
+            inicioMoten.play().catch(()=>{}); bgMusic.play().catch(()=>{}); audioStarted = true;
+            if (actions['praying']) { currentState = 'praying'; actions['praying'].reset().play(); }
+            const loaderScreen = document.getElementById('loading-screen');
+            loaderScreen.style.opacity = '0';
+            setTimeout(() => { loaderScreen.style.display = 'none'; document.getElementById('hud-controls-tip').style.display = 'block'; }, 800);
+        }
+
+        // CONTROL DEL MENÚ DE PAUSA Y VOLUMEN
+        function togglePause() {
+            if (!audioStarted) return; // No pausar si aún está en la pantalla de carga
+            isPaused = !isPaused;
+            const pauseMenu = document.getElementById('pause-menu');
+            
+            if (isPaused) {
+                pauseMenu.style.display = 'flex';
+                showPauseSection('pause-main');
+                // Pausamos música de ambiente (opcional, algunos prefieren que siga sonando bajita, aquí la paramos)
+                bgMusic.pause();
+                if (bossIsActive) bossMusic.pause();
+            } else {
+                pauseMenu.style.display = 'none';
+                clock.getDelta(); // Limpiamos el tiempo acumulado para evitar saltos bruscos
+                bgMusic.play().catch(()=>{});
+                if (bossIsActive) bossMusic.play().catch(()=>{});
+            }
+        }
+
+        function showPauseSection(sectionId) {
+            document.getElementById('pause-main').style.display = 'none';
+            document.getElementById('pause-controls').style.display = 'none';
+            document.getElementById('pause-music').style.display = 'none';
+            document.getElementById(sectionId).style.display = 'block';
+        }
+
+        function updateMusicVolume(val) {
+            const vol = parseFloat(val);
+            bgMusic.volume = vol;
+            bossMusic.volume = Math.min(vol * 1.375, 1.0); // El jefe suena un poco más fuerte
+        }
+
+        function cleanMaterials(model) {
+            model.traverse(child => {
+                if (child.isMesh) {
+                    child.castShadow = false; child.receiveShadow = false; child.frustumCulled = true; 
+                    if (child.material) {
+                        const convertToLambert = (oldMat) => {
+                            return new THREE.MeshLambertMaterial({
+                                map: oldMat.map || null, color: oldMat.color || 0xffffff, flatShading: true 
+                            });
+                        };
+                        if (Array.isArray(child.material)) child.material = child.material.map(convertToLambert);
+                        else child.material = convertToLambert(child.material);
+                    }
+                }
+            });
+        }
+
+        function spawnEnvironmentElements(models) {
+            const totalElements = 180; 
+            for (let i = 0; i < totalElements; i++) {
+                const model = models[Math.floor(Math.random() * models.length)];
+                if(!model) continue;
+                const clone = model.clone(true);
+                
+                const z = limitZStart - Math.random() * (limitZStart - limitZEnd);
+                let x = -85 + Math.random() * 170;
+                if (x > -42 && x < -18 && model.name !== "roca" && model.name !== "tronco") x += (Math.random() > 0.5 ? 18 : -18);
+                
+                clone.position.set(x, 0, z);
+                
+                if(model.name === "araucaria") clone.scale.setScalar(13.5 * (1 + (Math.random() * 0.3 - 0.15)));
+                else if(model.name === "roca") clone.scale.setScalar(4.8 * (1 + (Math.random() * 0.5 - 0.25)));
+                else clone.scale.multiplyScalar(1 + (Math.random() * 0.4 - 0.2));
+
+                const bbox = new THREE.Box3().setFromObject(clone);
+                clone.position.y = getTerrainHeight(x, z) - (bbox.min.y - clone.position.y);
+                if (x > -45 && x < -15 && (model.name === "roca" || model.name === "tronco")) clone.position.y -= 0.6;
+
+                clone.rotation.y = Math.random() * Math.PI * 2;
+                clone.updateMatrix(); clone.matrixAutoUpdate = false; 
+                clone.visible = false; 
+                scene.add(clone); forestElements.push(clone);
+            }
+        }
+
+        function setBossState(newState) {
+            if (bossCurrentState === newState || !bossActions[newState]) return;
+            const currentAction = bossActions[bossCurrentState];
+            const nextAction = bossActions[newState];
+            if (currentAction) currentAction.fadeOut(0.2);
+            nextAction.reset().fadeIn(0.2).play();
+            bossCurrentState = newState;
+        }
+
+        function resetGame() {
+            playerHP = playerMaxHP; bossHP = bossMaxHP;
+            document.getElementById('player-hp-fill').style.width = '100%';
+            document.getElementById('boss-hp-fill').style.width = '100%';
+            
+            playerGroup.position.set(0, getTerrainHeight(0, 0), 0);
+            velocityY = 0; isGrounded = true; 
+            
+            if (actions['praying']) { currentState = 'praying'; actions['praying'].reset().play(); } 
+            else { currentState = 'idle'; }
+            
+            if(bossModel) {
+                if(!scene.children.includes(bossModel)) scene.add(bossModel);
+                bossModel.scale.setScalar(0.035);
+                bossModel.position.set(0, getTerrainHeight(0, -150), -150);
+                setBossState('espera'); bossAttackCooldown = 2.0;
+            }
+            
+            activeSpikes.forEach(s => scene.remove(s.mesh)); activeSpikes = [];
+            playerHasHit = false; bossIsActive = false; hasPlayedPararse = false; 
+
+            document.getElementById('boss-ui').style.display = 'none';
+            inicioMoten.pause(); inicioMoten.currentTime = 0; motenPararse.pause(); motenPararse.currentTime = 0;
+            boss1pregunta.pause(); boss1pregunta.currentTime = 0; boss1au2.pause(); boss1au2.currentTime = 0;
+            bossMusic.pause(); bossMusic.currentTime = 0;
+            if(audioStarted) { bgMusic.currentTime = 0; bgMusic.play().catch(()=>{}); }
+        }
+
+        function applyDamageToPlayer(amount) {
+            playerHP -= amount; if(playerHP < 0) playerHP = 0;
+            document.getElementById('player-hp-fill').style.width = (playerHP / playerMaxHP * 100) + '%';
+            if(playerHP <= 0) resetGame();
+        }
+
+        function applyDamageToBoss(amount) {
+            if (bossHP <= 0) return;
+            bossHP -= amount; if(bossHP < 0) bossHP = 0;
+            document.getElementById('boss-hp-fill').style.width = (bossHP / bossMaxHP * 100) + '%';
+            
+            if(bossHP <= 0) {
+                setBossState('muere'); bossAttackCooldown = 999; bossMusic.pause(); 
+            } else if(bossModel) {
+                bossModel.position.x -= Math.sin(bossModel.rotation.y) * 2;
+                bossModel.position.z -= Math.cos(bossModel.rotation.y) * 2;
+            }
+        }
+
+        function spawnGroundSpike(x, z) {
+            if (!troncoTemplate) return;
+            let spike = troncoTemplate.clone(true);
+            const targetY = getTerrainHeight(x, z);
+            spike.position.set(x, targetY - 25, z); 
+            scene.add(spike);
+            activeSpikes.push({ mesh: spike, targetY: targetY, life: 2.0, hasHit: false });
+        }
+
+        function triggerCameraShake(duration, intensity) { cameraShakeDuration = duration; cameraShakeIntensity = intensity; }
+
+        function setupPlayer() {
+            playerGroup = new THREE.Group();
+            playerGroup.position.set(0, getTerrainHeight(0, 0), 0); 
+            scene.add(playerGroup);
+
+            const loader = new THREE.FBXLoader();
+            loader.load('Praying.fbx', function (fbx) {
+                fbx.scale.setScalar(0.025); 
+                playerMesh = fbx; playerGroup.add(playerMesh);
+                mixer = new THREE.AnimationMixer(playerMesh);
+
+                actions['praying'] = mixer.clipAction(fbx.animations[0]);
+                actions['praying'].setLoop(THREE.LoopOnce, 1);
+                actions['praying'].clampWhenFinished = true;
+
+                mixer.addEventListener('finished', function(e) {
+                    if (currentState === 'praying' || currentState === 'golpe1' || currentState === 'golpe2') {
+                        fadeToState('idle'); playerHasHit = false; 
+                    }
+                });
+
+                const animationsToLoad = [
+                    { file: 'espera.fbx', key: 'idle', loop: THREE.LoopRepeat },
+                    { file: 'Walking.fbx', key: 'walking', loop: THREE.LoopRepeat },
+                    { file: 'run.fbx', key: 'running', loop: THREE.LoopRepeat },
+                    { file: 'Jumping.fbx', key: 'jumping', loop: THREE.LoopOnce, clamp: true },
+                    { file: 'golpe1.fbx', key: 'golpe1', loop: THREE.LoopOnce, clamp: true },
+                    { file: 'golpe2.fbx', key: 'golpe2', loop: THREE.LoopOnce, clamp: true }
+                ];
+                animationsToLoad.forEach(anim => {
+                    loader.load(anim.file, (aFbx) => {
+                        if(aFbx.animations.length > 0) {
+                            actions[anim.key] = mixer.clipAction(aFbx.animations[0]);
+                            actions[anim.key].setLoop(anim.loop, anim.loop === THREE.LoopOnce ? 1 : undefined);
+                            if(anim.clamp) actions[anim.key].clampWhenFinished = true;
+                            if (anim.key === 'golpe1' || anim.key === 'golpe2') actions[anim.key].timeScale = 1.65; 
+                        }
+                    });
+                });
+            });
+        }
+
+        function fadeToState(nextState) {
+            const currentAction = actions[currentState];
+            const nextAction = actions[nextState];
+
+            if (currentState === nextState) {
+                if (nextState === 'golpe1' || nextState === 'golpe2') {
+                    nextAction.reset().play(); playerHasHit = false;
+                }
+                return;
+            }
+
+            if (nextAction) {
+                if (currentAction) currentAction.fadeOut(0.1);
+                nextAction.reset().fadeIn(0.1).play();
+            }
+            currentState = nextState;
+            if(nextState === 'golpe1' || nextState === 'golpe2') playerHasHit = false;
+        }
+
+        function handleKeyDown(e) {
+            const key = e.key.toLowerCase(); keysPressed[key] = true;
+            
+            // LÓGICA DE PAUSA
+            if (key === 'escape') {
+                togglePause();
+                return;
+            }
+
+            if (currentState === 'praying' || isPaused) return;
+
+            if (key === 'f' && isGrounded) fadeToState('golpe1');
+            else if (key === 'g' && isGrounded) fadeToState('golpe2');
+            
+            if (key === ' ' && isGrounded && currentState !== 'golpe1' && currentState !== 'golpe2') {
+                velocityY = jumpForce; isGrounded = false; fadeToState('jumping');
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = Math.min(clock.getDelta(), 0.1); 
+            
+            // SI ESTÁ EN PAUSA, SALTAMOS LA ACTUALIZACIÓN LÓGICA
+            if (isPaused) return;
+
+            frameCount++; const timeNow = performance.now();
+            if (timeNow - lastTime >= 1000) { document.getElementById('fps-counter').innerText = `FPS: ${frameCount}`; frameCount = 0; lastTime = timeNow; }
+
+            if (mixer) mixer.update(delta);
+            handleCombatLogic(delta);
+            handleSpikes(delta);
+
+            handlePlayerMovement(delta);
+            updateCinematicCamera(delta);
+
+            cullingCounter++;
+            if (cullingCounter % 5 === 0 && playerGroup) {
+                const pZ = playerGroup.position.z;
+                const pX = playerGroup.position.x;
+                for (let i = 0; i < forestElements.length; i++) {
+                    const el = forestElements[i];
+                    const dist = Math.abs(el.position.z - pZ) + Math.abs(el.position.x - pX);
+                    el.visible = dist < 75; 
+                }
+            }
+
+            if (aguaTex) aguaTex.offset.y -= delta * 0.35; 
+
+            if(playerGroup) {
+                sunLight.position.x = playerGroup.position.x + 40;
+                sunLight.position.z = playerGroup.position.z + 20;
+            }
+            renderer.render(scene, camera);
+        }
+
+        function handlePlayerMovement(delta) {
+            if (!playerGroup) return;
+
+            const isAttacking = (currentState === 'golpe1' || currentState === 'golpe2');
+            let moveX = 0; let moveZ = 0;
+            if (!isAttacking) {
+                if (keysPressed['w'] || keysPressed['arrowup']) moveZ -= 1;
+                if (keysPressed['s'] || keysPressed['arrowdown']) moveZ += 1;
+                if (keysPressed['a'] || keysPressed['arrowleft']) moveX -= 1;
+                if (keysPressed['d'] || keysPressed['arrowright']) moveX += 1;
+            }
+
+            const isMoving = (moveX !== 0 || moveZ !== 0);
+
+            if (isMoving && !hasPlayedPararse && audioStarted && currentState !== 'praying') {
+                motenPararse.play().catch(()=>{}); hasPlayedPararse = true;
+                document.getElementById('hud-controls-tip').style.display = 'none'; // Ocultar mini-tips al moverse
+            }
+
+            if (isMoving && isGrounded && !isAttacking) {
+                if (keysPressed['shift']) { fadeToState('running'); currentSpeed = runSpeed; } 
+                else { fadeToState('walking'); currentSpeed = walkSpeed; }
+            }
+
+            velocityY += gravity * delta;
+            let nextY = playerGroup.position.y + velocityY * delta;
+            let nextX = playerGroup.position.x; let nextZ = playerGroup.position.z;
+
+            if (isMoving && !isAttacking) {
+                const length = Math.sqrt(moveX * moveX + moveZ * moveZ);
+                moveX /= length; moveZ /= length;
+                nextX += moveX * currentSpeed * delta; nextZ += moveZ * currentSpeed * delta;
+
+                if (nextX > limitX) nextX = limitX; if (nextX < -limitX) nextX = -limitX;
+                if (nextZ > limitZStart) nextZ = limitZStart; if (nextZ < limitZEnd) nextZ = limitZEnd;
+
+                playerGroup.position.x = nextX; playerGroup.position.z = nextZ;
+
+                if (playerMesh) {
+                    const targetAngle = Math.atan2(moveX, moveZ);
+                    let diff = targetAngle - playerMesh.rotation.y;
+                    while (diff < -Math.PI) diff += Math.PI * 2; while (diff > Math.PI) diff -= Math.PI * 2;
+                    playerMesh.rotation.y += diff * 0.2;
+                }
+            }
+
+            const terrainY = getTerrainHeight(playerGroup.position.x, playerGroup.position.z);
+            if (nextY <= terrainY) {
+                playerGroup.position.y = terrainY; velocityY = 0;
+                if (!isGrounded) {
+                    isGrounded = true;
+                    if (isMoving && !isAttacking) fadeToState(keysPressed['shift'] ? 'running' : 'walking');
+                    else if (!isAttacking) fadeToState('idle');
+                }
+            } else {
+                playerGroup.position.y = nextY; isGrounded = false;
+            }
+
+            if (!isMoving && isGrounded && !isAttacking && currentState !== 'idle' && currentState !== 'praying') {
+                fadeToState('idle');
+            }
+        }
+
+        function handleCombatLogic(delta) {
+            if (!bossMixer || !bossModel || !playerGroup) return;
+            
+            bossMixer.update(delta); 
+            if (bossHP <= 0) return; 
+
+            const dist = playerGroup.position.distanceTo(bossModel.position);
+
+            if(dist < 90 && !bossIsActive) {
+                bossIsActive = true;
+                document.getElementById('boss-ui').style.display = 'block';
+                setTimeout(() => document.getElementById('boss-ui').style.opacity = '1', 50);
+                
+                bgMusic.pause(); bossMusic.currentTime = 0; bossMusic.play().catch(()=>{});
+                boss1pregunta.play().catch(()=>{});
+            }
+
+            if ((currentState === 'golpe1' || currentState === 'golpe2') && !playerHasHit) {
+                if (dist < 6.0) { 
+                    applyDamageToBoss(currentState === 'golpe1' ? 40 : 85);
+                    playerHasHit = true;
+                }
+            }
+
+            if (bossAttackCooldown > 0) {
+                bossAttackCooldown -= delta;
+            } else if (bossCurrentState !== 'golpe' && bossCurrentState !== 'salto') {
+                
+                bossModel.lookAt(playerGroup.position.x, bossModel.position.y, playerGroup.position.z);
+
+                if (dist > 80) setBossState('espera');
+                else if (dist > 11) {
+                    setBossState('seguir');
+                    const dir = new THREE.Vector3().subVectors(playerGroup.position, bossModel.position).normalize();
+                    bossModel.position.x += dir.x * bossSpeed * delta;
+                    bossModel.position.z += dir.z * bossSpeed * delta;
+                    bossModel.position.y = getTerrainHeight(bossModel.position.x, bossModel.position.z);
+                } 
+                else {
+                    const ataqueAletorio = Math.random() > 0.45 ? 'golpe' : 'salto';
+                    setBossState(ataqueAletorio);
+
+                    if(Math.random() > 0.5 && boss1au2.paused) boss1au2.play().catch(()=>{});
+                    
+                    if (ataqueAletorio === 'golpe') {
+                        setTimeout(() => {
+                            if (bossCurrentState === 'golpe' && playerGroup.position.distanceTo(bossModel.position) < 7.5) {
+                                applyDamageToPlayer(18); 
+                            }
+                        }, 550);
+                    } 
+                    else if (ataqueAletorio === 'salto') {
+                        setTimeout(() => {
+                            if (bossCurrentState === 'salto') {
+                                triggerCameraShake(0.9, 4.2); 
+                                
+                                if (playerGroup.position.distanceTo(bossModel.position) < 18) applyDamageToPlayer(22);
+
+                                const forwardVector = new THREE.Vector3(0, 0, 1).applyQuaternion(bossModel.quaternion).normalize();
+                                for (let i = 1; i <= 6; i++) {
+                                    const stepDistance = i * 14; 
+                                    const spikeX = bossModel.position.x + forwardVector.x * stepDistance;
+                                    const spikeZ = bossModel.position.z + forwardVector.z * stepDistance;
+                                    
+                                    setTimeout(() => {
+                                        if (bossCurrentState === 'salto' || bossCurrentState === 'espera') spawnGroundSpike(spikeX, spikeZ);
+                                    }, i * 90); 
+                                }
+                            }
+                        }, 2300); 
+                    }
+                }
+            }
+        }
+
+        function handleSpikes(delta) {
+            for (let i = activeSpikes.length - 1; i >= 0; i--) {
+                let s = activeSpikes[i]; s.life -= delta;
+                if(s.mesh.position.y < s.targetY) s.mesh.position.y += 50 * delta;
+                if(!s.hasHit && playerGroup && playerGroup.position.distanceTo(s.mesh.position) < 7.5) {
+                    applyDamageToPlayer(14); s.hasHit = true;
+                }
+                if (s.life <= 0) { scene.remove(s.mesh); activeSpikes.splice(i, 1); }
+            }
+        }
+
+        function updateCinematicCamera(delta) {
+            if (!playerGroup) return;
+            const targetCameraPosition = new THREE.Vector3(
+                playerGroup.position.x + cameraOffset.x,
+                playerGroup.position.y + cameraOffset.y,
+                playerGroup.position.z + cameraOffset.z
+            );
+            camera.position.lerp(targetCameraPosition, 0.08);
+            camera.lookAt(playerGroup.position.x, playerGroup.position.y + 2.0, playerGroup.position.z - 5);
+
+            if (cameraShakeDuration > 0) {
+                cameraShakeDuration -= delta;
+                const shakeX = (Math.random() - 0.5) * cameraShakeIntensity;
+                const shakeY = (Math.random() - 0.5) * cameraShakeIntensity;
+                const shakeZ = (Math.random() - 0.5) * cameraShakeIntensity;
+                camera.position.x += shakeX; camera.position.y += shakeY; camera.position.z += shakeZ;
+            }
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.onload = init;
+    </script>
+</body>
+</html>

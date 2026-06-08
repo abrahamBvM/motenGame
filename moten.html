@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Moten: Mitología Chilena - Menú Principal</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=Marcellus&display=swap" rel="stylesheet">
+    
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none; /* Evita que el usuario seleccione texto sin querer */
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050505;
+            font-family: 'Marcellus', serif;
+            color: #e0e0e0;
+        }
+
+        /* Canvas para Three.js */
+        #canvas-bg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* Capa oscura superpuesta para dar atmósfera (Viñeta) */
+        .vignette {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle, rgba(0,0,0,0.2) 30%, rgba(5,5,5,0.85) 100%);
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        /* Contenedor de la Interfaz del Menú (2D) */
+        .menu-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 3;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 8% 10%;
+            opacity: 0;
+            animation: fadeInScreen 2.5s ease-out forwards;
+        }
+
+        /* Contenedor del Logo */
+        .logo-box {
+            max-width: 450px;
+            width: 100%;
+            margin-bottom: 20px;
+            filter: drop-shadow(0px 0px 15px rgba(139, 0, 0, 0.6));
+            animation: floatLogo 4s ease-in-out infinite;
+        }
+
+        .logo-box img {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        /* Lista de Opciones (Estilo God of War clásico) */
+        .menu-options {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+            margin-top: 20px;
+        }
+
+        .menu-item {
+            font-family: 'Cinzel', serif;
+            font-size: 1.8rem;
+            font-weight: 700;
+            letter-spacing: 3px;
+            color: #b0b0b0;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+        }
+
+        /* Efecto Hover: Brillo rúnico y desplazamiento lateral */
+        .menu-item:hover {
+            color: #ff3333;
+            text-shadow: 0px 0px 12px rgba(255, 0, 0, 0.8), 2px 2px 4px rgba(0, 0, 0, 0.9);
+            transform: translateX(15px);
+        }
+
+        /* Indicador sutil al lado de la opción seleccionada */
+        .menu-item::before {
+            content: '🪓'; 
+            position: absolute;
+            left: -35px;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            font-size: 1.4rem;
+        }
+
+        .menu-item:hover::before {
+            opacity: 1;
+        }
+
+        /* Pie de página */
+        .menu-footer {
+            font-size: 0.9rem;
+            color: #555;
+            letter-spacing: 1px;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.8);
+        }
+
+        /* Animaciones */
+        @keyframes fadeInScreen {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        @keyframes floatLogo {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+
+        /* Responsivo para móviles */
+        @media (max-width: 768px) {
+            .menu-container {
+                align-items: center;
+                text-align: center;
+                padding: 15% 5%;
+            }
+            .menu-item { font-size: 1.4rem; }
+            .menu-item:hover { transform: translateX(0) scale(1.05); }
+            .menu-item::before { display: none; }
+        }
+    </style>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <canvas id="canvas-bg"></canvas>
+    <div class="vignette"></div>
+
+    <div class="menu-container">
+        
+        <div class="logo-box">
+            <img id="logo-img" src="Logo.png" alt="MOTEN">
+        </div>
+
+        <ul class="menu-options">
+            <li class="menu-item" id="btn-comenzar">NUEVA PARTIDA</li>
+            <li class="menu-item" id="btn-opciones">OPCIONES</li>
+            <li class="menu-item" id="btn-sandbox">SANDBOX</li>
+            <li class="menu-item" id="btn-creditos">CRÉDITOS</li>
+        </ul>
+
+        <div class="menu-footer">
+            <p>© 2026 - Abraham Barrera</p>
+        </div>
+
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas-bg');
+        let scene, camera, renderer, sphereMesh;
+
+        function init() {
+            scene = new THREE.Scene();
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 0, 0); // La cámara se planta al centro de la esfera
+
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+            // Creamos una esfera gigante donde el jugador está dentro
+            const geometry = new THREE.SphereGeometry(500, 60, 40);
+            geometry.scale(-1, 1, 1); // Invertimos la esfera para ver el interior
+
+            // Cargamos la textura panorámica ImagenMenu.png
+            const textureLoader = new THREE.TextureLoader();
+            const texture = textureLoader.load('ImagenMenu.png', 
+                function(tex) { console.log("Fondo 360° cargado con éxito."); },
+                undefined,
+                function(err) {
+                    console.warn("CORS/Archivo local no detectado. Cargando fondo oscuro de respaldo.");
+                    scene.background = new THREE.Color('#080505');
+                    scene.fog = new THREE.FogExp2('#0d0808', 0.015);
+                }
+            );
+
+            texture.mapping = THREE.EquirectangularReflectionMapping;
+            const material = new THREE.MeshBasicMaterial({ map: texture });
+
+            sphereMesh = new THREE.Mesh(geometry, material);
+            scene.add(sphereMesh);
+
+            window.addEventListener('resize', onWindowResize);
+            animate();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Rotación lenta para simular paneo de cámara automatizado
+            if (sphereMesh) {
+                sphereMesh.rotation.y += 0.0006; 
+                sphereMesh.rotation.x = Math.sin(Date.now() * 0.0005) * 0.02; // Sutil balanceo de viento
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // Interacciones básicas
+        document.getElementById('btn-comenzar').addEventListener('click', () => {
+            alert("Iniciando el viaje de Moten... El Trauco tiembla.");
+        });
+        document.getElementById('btn-opciones').addEventListener('click', () => {
+            alert("Configuración: Gráficos (Estilo PS2 Activo), Sonido, Controles.");
+        });
+        document.getElementById('btn-sandbox').addEventListener('click', () => {
+            window.location.href = 'libre.html';
+        });
+        document.getElementById('btn-creditos').addEventListener('click', () => {
+            alert("Proyecto: Moten - Juego de Mitología Chilena 3D Web.");
+        });
+
+        // Fallback seguro si la imagen del logo no carga
+        const logoImg = document.getElementById('logo-img');
+        if (logoImg) {
+            logoImg.addEventListener('error', function() {
+                this.style.display = 'none';
+                const h = document.createElement('h1');
+                h.style.fontFamily = 'Cinzel, serif';
+                h.style.fontSize = '3.5rem';
+                h.style.color = '#8b0000';
+                h.style.textShadow = '0 0 15px rgba(255,0,0,0.5)';
+                h.textContent = 'MOTEN';
+                this.parentNode.appendChild(h);
+            });
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
